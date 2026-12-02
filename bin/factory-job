@@ -1030,14 +1030,18 @@ audit_summary() { # outcomes since the last audit, for the auditor
   local since f
   since="$(cfg audit.last_run '1970-01-01T00:00:00Z')"
   for f in "$JOBS"/*/job.json; do cat "$f"; done | jq -s --arg since "$since" '
+    # Only events after the last audit: that audit already saw the earlier
+    # ones. Strictly after, as timestamps are to the second and an audit
+    # recorded in the same second as an event follows it.
+    def recent: .history[] | select(.at > $since);
     map(select(.updated_at >= $since)) as $jobs | {
       since: $since,
       jobs: ($jobs | length),
       by_stage: ($jobs | group_by(.stage) | map({(.[0].stage): length}) | add // {}),
-      escalations: [$jobs[] | .id as $id | .history[] | select(.to == "escalated") | {id: $id, reason: .why}],
+      escalations: [$jobs[] | .id as $id | recent | select(.to == "escalated") | {id: $id, reason: .why}],
       rounds_used: [$jobs[] | {id, round}],
-      gate_failures: [$jobs[] | .history[] | select(.why == "the gate failed")] | length,
-      parks: [$jobs[] | .history[] | select(.why | startswith("parked"))] | length,
+      gate_failures: [$jobs[] | recent | select(.why == "the gate failed")] | length,
+      parks: [$jobs[] | recent | select(.why | startswith("parked"))] | length,
       rejections: [$jobs[] | select(.stage == "rejected") | .id]
     }'
 }

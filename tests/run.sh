@@ -659,6 +659,11 @@ test_rework_returns_an_escalated_job() {
   check grep -q "Use the v2 API." ".git/factory/jobs/$id/round-2/rework.md"
   eq "$(fj audit summary | jq '.escalations | length')" 1 "a reworked escalation still counts"
   not grep -q "factory:needs-human" <(state '.issues["1"].labels | join(",")')
+  printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CURRENT\n' >.git/factory/audit.md
+  fj audit apply >/dev/null
+  implement "$id" 2 app.txt "v2"
+  fj advance "$id" implementer >/dev/null
+  eq "$(fj audit summary | jq '.escalations | length')" 0 "an escalation before the last audit doesn't count again"
 }
 
 test_orchestrator_can_escalate_a_failing_job() {
