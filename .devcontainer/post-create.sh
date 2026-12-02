@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# One-off setup for the factory's Dev Container. Anything that can be is in
-# the Dockerfile instead, cached as image layers.
+# One-off setup for the factory's Dev Container. Anything that can be is a
+# feature in devcontainer.json instead, cached as image layers.
 set -euo pipefail
+
+# The volumes mounted here start out owned by root. Only their top
+# directories: everything inside is written by vscode, so a recursive chown
+# would just walk a growing volume on every create.
+sudo chown "$(id -u):$(id -g)" "$HOME/.claude" "$HOME/.npm"
 
 # Claude Code, with Anthropic's native installer. Here, not in a feature or
 # the image, so it owns its install under ~/.local and can update itself.
@@ -13,22 +18,36 @@ if ! command -v claude >/dev/null; then
 fi
 
 # The base image deletes downloaded packages after every apt run; keep them in
-# the apt cache volume instead. Removed here rather than in the Dockerfile so
-# the features' layers don't keep theirs.
+# the apt cache volume instead. Removed here, after the features are built,
+# so their layers don't keep theirs.
 sudo rm -f /etc/apt/apt.conf.d/docker-clean
+
+# Google's apt repo, so Chrome installs through apt and its download cache,
+# instead of Playwright's script curling the .deb every time. The same file
+# Chrome's package writes, so its postinst leaves it alone.
+curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
+  | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/google-chrome.gpg
+printf '%s\n' \
+  'Types: deb' \
+  'URIs: https://dl.google.com/linux/chrome-stable/deb/' \
+  'Suites: stable' \
+  'Components: main' \
+  'Architectures: amd64' \
+  'Signed-By: /usr/share/keyrings/google-chrome.gpg' \
+  | sudo tee /etc/apt/sources.list.d/google-chrome.sources >/dev/null
 
 # Playwright and Google Chrome, to check the board in a real browser. The
 # Playwright MCP server defaults to the Chrome channel, not bundled Chromium.
-# Playwright needs Node, which the feature adds after the Dockerfile, so it's
-# here; the npm cache volume saves the download. Pinned so a rebuild doesn't
-# pick up a just-published release.
+# No feature installs a pinned Playwright, so it's here; the npm cache volume
+# saves the download. Pinned so a rebuild doesn't pick up a just-published
+# release.
 if ! command -v playwright >/dev/null; then
   npm install -g --silent playwright@1.64.1
 fi
 # Chrome stays out of the image on purpose: the agent drives it, unsandboxed,
 # at pages it chooses, so each new container gets the current release rather
-# than one frozen in a cached layer. Through apt, from the repo the Dockerfile
-# adds, so the download is cached until Google ships a new one.
+# than one frozen in a cached layer. Through apt, from the repo added above,
+# so the download is cached until Google ships a new one.
 # install-deps runs apt-get update before Playwright's own dependencies.
 playwright install-deps chrome >/dev/null
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
