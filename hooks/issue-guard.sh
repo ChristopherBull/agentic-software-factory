@@ -36,10 +36,27 @@ case "$(jq -r '.tool_name' <<<"$input")" in
     ;;
   Bash)
     cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
-    [[ $cmd == *.git/factory* && $cmd =~ (grep|rg|ag)[^|\;\&]*\ -[a-zA-Z]*[rR] ]] &&
+    paths="$(grep -oE '\.git/factory[^[:space:]"'\'';|&)]*' <<<"$cmd" || true)"
+    [[ -n $paths ]] || exit 0
+    # A recursive search through anything but a single report reaches issue.md.
+    # rg, ag and ack recurse without being asked.
+    if grep -qvE '\.(md|json)$' <<<"$paths" &&
+      [[ $cmd =~ (^|[^[:alnum:]_-])(rg|ag|ack)([[:space:]]|$) ||
+        $cmd =~ grep[^|\;\&]*[[:space:]](-[a-zA-Z]*[rR]|--recursive|--dereference-recursive|-d[[:space:]]*recurse|--directories=recurse) ]]; then
       block "a recursive search of the factory folder would read issue.md."
-    [[ $cmd =~ \.git/factory/jobs/[^[:space:]]*[*?] ]] &&
-      block "a wildcard over a job folder would read issue.md."
+    fi
+    # issue.md sits directly in the job folder, so only a pattern for a file
+    # there can select it: not a glob inside a round folder.
+    while IFS= read -r path; do
+      rest="${path#.git/factory/jobs/}"
+      [[ $rest != "$path" ]] || continue
+      [[ $rest == *'**'* ]] && block "a wildcard over a job folder would read issue.md."
+      IFS=/ read -r _ file extra <<<"$rest"
+      [[ -n $file && -z $extra ]] || continue
+      # shellcheck disable=SC2053 # $file is matched as a glob on purpose
+      [[ $file == *'{'* || issue.md == $file ]] &&
+        block "a wildcard over a job folder would read issue.md."
+    done <<<"$paths"
     ;;
 esac
 exit 0

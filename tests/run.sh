@@ -473,6 +473,15 @@ test_hook_keeps_downstream_agents_off_the_issue() {
   eq "$(hook factory:implementer Read "{\"file_path\": \"$j/specification.md\"}")" 0 "the spec is fine"
   eq "$(hook factory:implementer Grep "{\"pattern\": \"issue.md\", \"path\": \"agents\"}")" 0 "dogfooding: code that mentions issue.md"
   eq "$(hook factory:reviewer-code Grep "{\"pattern\": \"x\", \"path\": \"$j/specification.md\"}")" 0 "grep one report"
+  eq "$(hook factory:approver Bash "{\"command\": \"rg token $T/repo/.git/factory\"}")" 2 "rg recurses by default"
+  eq "$(hook factory:approver Bash "{\"command\": \"grep --recursive token $T/repo/.git/factory\"}")" 2 "long recursive option"
+  eq "$(hook factory:approver Bash "{\"command\": \"grep -d recurse token $T/repo/.git/factory\"}")" 2 "grep -d recurse"
+  eq "$(hook factory:approver Bash "{\"command\": \"rg token $j/specification.md\"}")" 0 "rg one report"
+  eq "$(hook factory:implementer Bash "{\"command\": \"cat $j/round-1/*-review.md\"}")" 0 "a glob inside a round folder"
+  eq "$(hook factory:implementer Bash "{\"command\": \"cat $j/*.md\"}")" 2 "a glob that matches issue.md"
+  eq "$(hook factory:implementer Bash "{\"command\": \"cat $j/i*\"}")" 2 "a prefix glob that matches issue.md"
+  eq "$(hook factory:implementer Bash "{\"command\": \"cat $j/{issue,specification}.md\"}")" 2 "brace expansion"
+  eq "$(hook factory:implementer Bash "{\"command\": \"cat $j/spec*.md\"}")" 0 "a glob that can't match issue.md"
 }
 
 test_config_add_and_remove_edit_lists() {
