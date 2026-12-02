@@ -3,16 +3,27 @@
   // Open with any tool that supports the Dev Containers spec, e.g. the
   // devcontainer CLI, DevPod, VS Code or Codespaces. See docs/INSTALL.md.
   "name": "agentic-software-factory",
-  "build": { "dockerfile": "Dockerfile" },
+  // Pinned to a release so the next LTS doesn't arrive unannounced.
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu26.04",
+  // Features are cached as image layers, so a rebuild doesn't reinstall them.
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
+    // From Ubuntu's signed archive, without recommends: shellcheck as CI's
+    // runner gets it, python3 for the board's localhost server, zstd so Claude
+    // Code's installer fetches the compressed binary (135 MB, not 373 MB).
+    // Not the python feature: its os-provided mode also installs tk, dev
+    // headers, docs, pip and venv. jq already ships in the base image.
+    "ghcr.io/devcontainers-extra/features/apt-packages:1": {
+      "packages": "shellcheck,python3,zstd"
+    },
     // Node for Playwright, which drives the board in a browser for e2e checks.
     // No pnpm or native-module toolchain: nothing here builds addons.
-    "ghcr.io/devcontainers/features/node:1": {
+    "ghcr.io/devcontainers/features/node:2": {
       "version": "lts",
       "pnpmVersion": "none",
       "nodeGypDependencies": false
-    }
+    },
+    "ghcr.io/devcontainers-extra/features/actionlint:1": {}
   },
   // A non-root user, as Claude Code's unattended modes require.
   "remoteUser": "vscode",
@@ -37,8 +48,9 @@
     "PLAYWRIGHT_MCP_HEADLESS": "true",
     "PLAYWRIGHT_MCP_SANDBOX": "false"
   },
-  // Pass a GitHub token in from the host instead of storing one in the container.
+  // Pass tokens in from the host instead of storing them in the container.
   "remoteEnv": {
+    "CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}",
     "GH_TOKEN": "${localEnv:GH_TOKEN}"
   },
   // The factory's board server.
