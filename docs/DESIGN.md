@@ -479,7 +479,9 @@ This never stops work:
   detects one from `REMOTE_CONTAINERS`, `CODESPACES`, `/.dockerenv` or
   `/run/.containerenv`. On the host it refuses to run jobs unless the operator
   opts out explicitly, for one command (`FACTORY_ALLOW_HOST=1`) or for the
-  repo (`allow_host`).
+  repo (`allow_host`). `FACTORY_IN_CONTAINER=0` makes it treat a container
+  as the host, so tests can check the refusal from inside one. Nothing makes
+  the host count as a container.
 - The GitHub token is the least privilege that works: the target repo only,
   with contents, issues and pull requests access. It comes from the
   environment, never from a file.
