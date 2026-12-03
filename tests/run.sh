@@ -707,6 +707,20 @@ EOF
   printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CHANGES-RECOMMENDED\nCOMMAND: rm -rf /\n' >.git/factory/audit.md
   refused fj audit apply
   fj audit summary | jq -e .jobs >/dev/null
+  eq "$(fj audit summary | jq -r '.agent_tiers.implementer')" strong
+  eq "$(fj audit summary | jq -r '.agent_tiers["reviewer-code"]')" cheap
+}
+
+test_current_audit_clears_the_warning_and_changes_nothing() {
+  adopt
+  printf 'claude-opus-5-5\n' >"$T/models"
+  contains "$(fj run-start --models "$T/models")" "No self-audit yet"
+  printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CURRENT\nMODELS-SEEN: claude-opus-5-5\nCOMMAND: factory-job config set max_rounds 9\n' >.git/factory/audit.md
+  refused fj audit apply
+  eq "$(fj config get max_rounds)" 3 "a CURRENT audit carries no change"
+  printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CURRENT\nMODELS-SEEN: claude-opus-5-5\n' >.git/factory/audit.md
+  contains "$(fj audit apply)" "0 change(s) applied"
+  eq "$(fj run-start --models "$T/models" | grep -c WARNING)" 0
 }
 
 test_board_data_escapes_nothing_into_html() {

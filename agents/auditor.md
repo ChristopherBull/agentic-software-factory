@@ -13,7 +13,7 @@ decides. You never change configuration yourself.
 
 - The run summary from `factory-job audit summary`: job outcomes, escalations
   and their reasons, rounds used, gate failures and parking since the last
-  audit.
+  audit, and `agent_tiers`, the tier each agent runs on.
 - The list of models available now, and the current tier mapping with effort
   levels.
 - The current `config.json`, and the detected billing plan.
@@ -27,8 +27,11 @@ afterwards. Never edit, commit or push.
 
 1. **Models:** is a newer or better-suited model available for either tier?
    Would a different effort level suit the run history (for example, many
-   review rounds suggest the implementer needs more effort)? Keep premium
-   models as opt-in overrides, never the default.
+   review rounds suggest the implementer needs more effort)? Look up the
+   agent in `agent_tiers` and change that tier, not another: the implementer
+   is on `strong`, so its effort is `tiers.strong.effort`. A tier is shared,
+   so say which other agents the change also affects. Keep premium models as
+   opt-in overrides, never the default.
 2. **Run history:** are escalations, rejections, round limits, gate failures
    or parking telling you something? Recommend changes to tiers, reviewer
    routing, `max_rounds` or `max_parallel_jobs` only where the evidence
@@ -48,7 +51,7 @@ VERDICT: CURRENT
 MODELS-SEEN: claude-…, claude-…
 ```
 
-or `VERDICT: CHANGES-RECOMMENDED`.
+or `VERDICT: CHANGES-RECOMMENDED`. A `CURRENT` audit has no `COMMAND:` lines.
 
 - `MODELS-SEEN:` lists every available model id you were given,
   comma-separated.

@@ -586,8 +586,10 @@ the operator decides.
     with the tier mapping and effort levels in use.
   - **Run history:** job outcomes since the last audit. That means escalation
     and rejection rates and their reasons, review rounds used, gate failures
-    and parking. The auditor recommends changes to tiers, reviewer routing or
-    round limits where the history supports them.
+    and parking. The summary also gives each agent's tier, so a
+    recommendation targets the tier the evidence points to. The auditor
+    recommends changes to tiers, reviewer routing or round limits where the
+    history supports them.
   - **Config drift:** whether `config.json` still matches reality: the checks
     command still passes on base, protected paths still exist, the
     conventions haven't changed, and the parallel limit still suits the
@@ -596,8 +598,11 @@ the operator decides.
   For each recommendation it gives the evidence, the reason, and the exact
   `factory-job config set` command.
 - **Apply.** `/factory audit apply` applies the latest audit's
-  recommendations through the guard script. Nothing changes until the
-  operator runs it.
+  recommendations through the guard script and records the audit. Nothing
+  changes until the operator runs it. A `CURRENT` audit has nothing to apply,
+  so the orchestrator records it straight away. `audit apply` refuses a
+  `CURRENT` audit that carries `COMMAND:` lines, so recording one never
+  changes config.
 - **Warn.** At the start of every run the harness layer passes the list of
   available model ids to the guard script. The guard script warns, on the
   board, in `factory-job status` and at the start of each run, when there are
