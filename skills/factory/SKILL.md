@@ -153,8 +153,9 @@ routing names.
    and give it: the summary file, the available models file, the current
    `factory-job config` output, the tier mapping from the reference file, the
    detected billing plan, and `factory-job config get checks`.
-3. If the verdict is `CURRENT`, run `factory-job audit apply` to record the
-   audit. That clears the audit warning, and the guard refuses a `CURRENT`
-   audit that carries any change. Otherwise show the operator the
+3. If the verdict is `CURRENT`, run `factory-job audit record`. That clears
+   the audit warning and never changes config: the guard checks the verdict
+   in `audit.md` itself, and refuses unless it's `CURRENT` with no
+   `COMMAND:` lines. Otherwise show the operator the
    recommendations, and tell them `/factory audit apply` applies them. Don't
    apply them yourself.

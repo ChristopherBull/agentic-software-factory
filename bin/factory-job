@@ -1053,15 +1053,37 @@ audit_summary() { # outcomes since the last audit, for the auditor
     }'
 }
 
-audit_apply() { # apply COMMAND: lines from audit.md, then record the audit
-  local f="$FACTORY_DIR/audit.md" cmd applied=0 seen
+audit_file() { # the checked audit.md path
+  local f="$FACTORY_DIR/audit.md"
   [[ -f $f ]] || refuse "no audit.md yet; run /factory audit first"
   head -n1 "$f" | grep -q '^<!-- factory job=audit agent=auditor ' || refuse "audit.md doesn't start with the auditor's header"
-  # The orchestrator records a CURRENT audit without asking the operator, so
-  # one must never carry a change.
   if grep -q '^VERDICT: *CURRENT *$' "$f" && grep -q '^COMMAND:' "$f"; then
     refuse "audit.md says CURRENT but recommends changes"
   fi
+  echo "$f"
+}
+
+record_audit() { # remember the models the audit saw, and when
+  local seen
+  seen="$(sed -n 's/^MODELS-SEEN: *//p' "$1" | head -n1 | tr ',' '\n' | sed 's/^ *//; s/ *$//' | jq -R . | jq -s 'map(select(length > 0))')"
+  write_json "$CONFIG" "$(jq --argjson s "$seen" --arg now "$(now)" '.audit = {models_seen: $s, last_run: $now}' "$CONFIG")"
+  write_json "$FACTORY_DIR/warnings.json" '[]'
+}
+
+audit_record() { # record a CURRENT audit without the operator; never applies anything
+  local f
+  f="$(audit_file)"
+  # Checked against the file, not the auditor's reply, so a stale
+  # CHANGES-RECOMMENDED report can't be recorded as if it were current.
+  [[ $(sed -n 2p "$f") =~ ^VERDICT:\ *CURRENT\ *$ ]] || refuse "audit.md's verdict isn't CURRENT; the operator runs: factory-job audit apply"
+  record_audit "$f"
+  echo "AUDIT RECORDED: no changes"
+  write_board
+}
+
+audit_apply() { # apply COMMAND: lines from audit.md, then record the audit
+  local f cmd applied=0
+  f="$(audit_file)"
   while IFS= read -r cmd; do
     [[ -z $cmd ]] && continue
     [[ $cmd =~ ^factory-job\ config\ set\ ([a-z_.]+)\ (.+)$ ]] || refuse "audit.md recommends something other than 'factory-job config set': $cmd"
@@ -1069,9 +1091,7 @@ audit_apply() { # apply COMMAND: lines from audit.md, then record the audit
     echo "APPLIED: ${BASH_REMATCH[1]} = ${BASH_REMATCH[2]}"
     applied=$((applied + 1))
   done < <(sed -n 's/^COMMAND: *//p' "$f")
-  seen="$(sed -n 's/^MODELS-SEEN: *//p' "$f" | head -n1 | tr ',' '\n' | sed 's/^ *//; s/ *$//' | jq -R . | jq -s 'map(select(length > 0))')"
-  write_json "$CONFIG" "$(jq --argjson s "$seen" --arg now "$(now)" '.audit = {models_seen: $s, last_run: $now}' "$CONFIG")"
-  write_json "$FACTORY_DIR/warnings.json" '[]'
+  record_audit "$f"
   echo "AUDIT RECORDED: $applied change(s) applied"
   write_board
 }
@@ -1216,7 +1236,7 @@ Pipeline:  plan   next   start <job> <agent>   advance <job> <agent>   gate <job
            pr <job>   finish <job>   rework <job> <note>   cancel <job>   refresh
            escalate <job> <reason>
            park <job> <usage|rate|network|other>   unpark <job>
-Audit:     run-start [--models FILE]   audit summary   audit apply
+Audit:     run-start [--models FILE]   audit summary   audit record   audit apply
 Views:     board   board serve   statusline   status [--json]
 Control:   pause   resume   version
 EOF
@@ -1309,8 +1329,9 @@ main() {
       require_adopted
       case ${1:-} in
         summary) audit_summary ;;
+        record) lock; audit_record ;;
         apply) lock; audit_apply ;;
-        *) die "usage: factory-job audit summary|apply" ;;
+        *) die "usage: factory-job audit summary|record|apply" ;;
       esac
       ;;
     board)
