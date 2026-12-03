@@ -178,10 +178,10 @@ test_config_set_validates() {
 
 test_refuses_outside_a_container() {
   adopt
-  if [[ -f /.dockerenv || -f /run/.containerenv || -n ${REMOTE_CONTAINERS:-} || -n ${CODESPACES:-} ]]; then return 0; fi
-  refused env FACTORY_ALLOW_HOST=0 "$FJ" new "do a thing"
+  refused env FACTORY_IN_CONTAINER=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do a thing"
+  FACTORY_IN_CONTAINER=0 FACTORY_ALLOW_HOST=1 "$FJ" new "do a thing" >/dev/null
   fj config set allow_host true >/dev/null
-  FACTORY_ALLOW_HOST=0 "$FJ" new "do a thing" >/dev/null
+  FACTORY_IN_CONTAINER=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do another thing" >/dev/null
 }
 
 test_new_opens_one_issue_and_claims_it() {

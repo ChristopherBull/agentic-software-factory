@@ -178,6 +178,9 @@ lock() {
 }
 
 in_container() {
+  # Only ever forces host detection, so tests can exercise the host refusal
+  # from inside a container; it can't loosen the sandbox check.
+  [[ ${FACTORY_IN_CONTAINER:-} == 0 ]] && return 1
   [[ -n ${REMOTE_CONTAINERS:-} || -n ${CODESPACES:-} || -f /.dockerenv || -f /run/.containerenv ]]
 }
 
