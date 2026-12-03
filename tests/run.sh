@@ -716,10 +716,14 @@ test_current_audit_clears_the_warning_and_changes_nothing() {
   printf 'claude-opus-5-5\n' >"$T/models"
   contains "$(fj run-start --models "$T/models")" "No self-audit yet"
   printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CURRENT\nMODELS-SEEN: claude-opus-5-5\nCOMMAND: factory-job config set max_rounds 9\n' >.git/factory/audit.md
+  refused fj audit record
   refused fj audit apply
-  eq "$(fj config get max_rounds)" 3 "a CURRENT audit carries no change"
+  printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CHANGES-RECOMMENDED\nMODELS-SEEN: claude-opus-5-5\nCOMMAND: factory-job config set max_rounds 9\n' >.git/factory/audit.md
+  refused fj audit record
+  eq "$(fj config get max_rounds)" 3 "recording never applies a change"
+  contains "$(fj run-start --models "$T/models")" "No self-audit yet"
   printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CURRENT\nMODELS-SEEN: claude-opus-5-5\n' >.git/factory/audit.md
-  contains "$(fj audit apply)" "0 change(s) applied"
+  contains "$(fj audit record)" "AUDIT RECORDED: no changes"
   eq "$(fj run-start --models "$T/models" | grep -c WARNING)" 0
 }
 

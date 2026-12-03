@@ -301,7 +301,7 @@ defaults.
 | `statusline` | Show the factory's statusline segment: `on` or `off`. | `off` |
 | `board_port` | First port the board's server tries. | 4173 |
 | `allow_host` | Allow unattended runs outside a Dev Container. | `false` |
-| `audit.models_seen`, `audit.last_run` | Written by `audit apply`, never set by hand. | — |
+| `audit.models_seen`, `audit.last_run` | Written by `audit apply` or `audit record`, never set by hand. | — |
 
 `factory-job config set` refuses unknown keys and invalid values. For the
 lists (`protected_paths`, `routing`, `trusted_labellers`), `factory-job config
@@ -398,7 +398,7 @@ VERDICT: CHANGES
   |---|---|---|
   | `TYPE:` | `specification.md` (`READY`) | The branch name, e.g. `fix/42-null-title`. |
   | `TITLE:` | `implementation.md` | The PR title. The rest of the report is the PR body. |
-  | `MODELS-SEEN:` | `audit.md` | Comma-separated model ids, recorded by `audit apply`. |
+  | `MODELS-SEEN:` | `audit.md` | Comma-separated model ids, recorded by `audit apply` or `audit record`. |
   | `COMMAND:` | `audit.md` | One `factory-job config set <key> <value>` per recommendation. `audit apply` refuses anything else. |
 
 - For `NEEDS-INFO` and `REJECT`, the text after the verdict is posted on the
@@ -600,9 +600,9 @@ the operator decides.
 - **Apply.** `/factory audit apply` applies the latest audit's
   recommendations through the guard script and records the audit. Nothing
   changes until the operator runs it. A `CURRENT` audit has nothing to apply,
-  so the orchestrator records it straight away. `audit apply` refuses a
-  `CURRENT` audit that carries `COMMAND:` lines, so recording one never
-  changes config.
+  so the orchestrator records it straight away with `factory-job audit
+  record`. That never applies anything: it refuses unless `audit.md` itself
+  says `CURRENT` and has no `COMMAND:` lines, whatever the auditor replied.
 - **Warn.** At the start of every run the harness layer passes the list of
   available model ids to the guard script. The guard script warns, on the
   board, in `factory-job status` and at the start of each run, when there are
