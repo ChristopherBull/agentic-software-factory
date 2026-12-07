@@ -44,6 +44,31 @@ on the host: the guard script refuses unless you opt out.
 This repo's own `.devcontainer/` has everything needed to work on and
 dogfood the factory.
 
+### Docker Sandboxes (sbx), for this repo
+
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) run each sandbox in
+a microVM with its own kernel, deny network by default, and keep credentials
+on the host behind a proxy. `sbxenv.yaml` sets one up with the same tools as
+the Dev Container, through the kit in `.sbx/`. It needs the `sbx` CLI (not
+Docker Desktop) and `sbx login`; [`DEVELOPMENT.md`](../DEVELOPMENT.md) has the
+commands, including opening VS Code over Remote-SSH.
+
+The sandbox gets the network policy you chose at `sbx login`, with no
+rules of its own added. Setting it up needs Balanced or Open: Locked down
+blocks GitHub and the package registries.
+
+Claude Code signs in through sbx, not with `CLAUDE_CODE_OAUTH_TOKEN`: run
+`/login` in a sandbox's Claude Code once, and sbx keeps the login on the host
+as its global `anthropic` secret (see `sbx secret ls`). Every sandbox is then
+signed in, and only a stand-in token enters the VM. Give it GitHub once with
+`sbx secret set github --command 'gh auth token'`; that token stays on the
+host. The repo is mounted at the same path as on the host, so edits show up
+on both sides at once.
+
+`sbxenv.yaml` and `.sbx/` are mounted read-only, since they say what the next
+create runs. The VM enforces that, not the host: root in the sandbox can
+remount them, so review changes to them before recreating it.
+
 ## Install
 
 ### Once, interactively

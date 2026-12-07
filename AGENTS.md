@@ -19,6 +19,8 @@ end against a real GitHub repo. Everything under Future in
 ```
 .claude-plugin/        plugin and marketplace manifests
 .devcontainer/         Dev Container for working on and dogfooding the factory
+.sbx/                  Docker Sandbox (sbx) kit with the Dev Container's tools
+.vscode/               tasks that start the sandbox from a host VS Code window
 .github/workflows/     CI
 skills/factory/        orchestrator skill (/factory)
   references/          harness-specific mechanics (claude-code.md)
@@ -30,6 +32,8 @@ statusline/            harness statusline wiring
 tests/                 guard script tests (real git, fake gh)
 docs/DESIGN.md         runtime design: pipeline, contracts, settings
 docs/INSTALL.md        installing, enabling and running the plugin
+sbxenv.yaml            the same as a Docker Sandbox (sbx), with .sbx/
+DEVELOPMENT.md         commands for working on the factory in the sbx sandbox
 ```
 
 ## Portability rules

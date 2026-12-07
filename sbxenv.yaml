@@ -1,0 +1,46 @@
+# Docker Sandbox (sbx) environment for working on and dogfooding the factory:
+# the sbx counterpart of .devcontainer/. Experimental (`sbx env`); see
+# DEVELOPMENT.md. From the repo root, on the host:
+#
+#   sbx env run          create (first time) and attach to Claude Code
+#   sbx env exec -- bash a shell in it
+#   sbx env rm           delete it (the repo stays: it's mounted)
+#
+# At the workspace root so sbx mounts this file read-only into the sandbox:
+# the agent mustn't be able to change what the next create runs. Personal
+# settings (dotfiles, skills) belong in ~/.sbxenv.yaml, not here.
+schemaVersion: "1"
+name: agentic-software-factory
+agent: claude
+
+# Mounted at the same path as on the host, so edits show on both sides.
+workspace: ${{ env.projectDir }}
+
+# Read-only, for the same reason as this file: the kits in it say what the
+# next create builds and runs. A top-level folder, so the agent can't rename
+# a parent out from under the mount. The VM enforces it, not the host: root
+# in the sandbox can remount it read-write, so review changes to .sbx/ too.
+additionalWorkspaces:
+  - path: ${{ env.fileDir }}/.sbx
+    readOnly: true
+
+# The tools the Dev Container's features and post-create.sh install.
+kits:
+  - ${{ env.fileDir }}/.sbx/factory-tools
+
+env:
+  # Let the Playwright MCP server start a browser: there's no display, and
+  # Chrome's own sandbox can't run here (the microVM is the isolation).
+  # PLAYWRIGHT_MCP_BROWSER depends on the CPU, so the kit sets it.
+  PLAYWRIGHT_MCP_HEADLESS: "true"
+  PLAYWRIGHT_MCP_SANDBOX: "false"
+  # Playwright's default mirrors redirect to a host Balanced doesn't allow.
+  PLAYWRIGHT_DOWNLOAD_HOST: https://cdn.playwright.dev
+  # The guard script only recognises containers; this microVM is a stronger
+  # boundary, so allow unattended runs in it.
+  FACTORY_ALLOW_HOST: "1"
+
+# The factory's board server. Creation fails if the host port is taken.
+ports:
+  - sandbox: 4173
+    host: 4173

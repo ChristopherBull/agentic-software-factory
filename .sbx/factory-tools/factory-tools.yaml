@@ -1,0 +1,155 @@
+# syntax=docker/sandbox-kit:3
+# The factory's tools in a Docker Sandbox, layered onto the claude workload:
+# the sbx counterpart of .devcontainer/devcontainer.json's features and
+# post-create.sh. Keep the two in step.
+schemaVersion: "3"
+kind: mixin
+displayName: Factory tools
+description: >-
+  shellcheck, actionlint, gh, jq, python3, Node and a pinned Playwright, with
+  Google Chrome (amd64) or Playwright's Chromium (arm64), for working on the
+  agentic software factory.
+version: "1.0.0"
+
+args:
+  actionlintVersion:
+    default: "1.7.7"
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: actionlint release to install
+    buildArg: ACTIONLINT_VERSION
+  playwrightVersion:
+    default: "1.64.1"
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Playwright release to install; post-create.sh pins the same one
+    buildArg: PLAYWRIGHT_VERSION
+
+provides:
+  - "actionlint@${{ kit.args.actionlintVersion }}"
+  - "playwright@${{ kit.args.playwrightVersion }}"
+
+# Static binaries go in the overlay, built on the host and cached. Anything
+# that needs dpkg goes in the install hooks below instead: an overlay can't
+# carry a package database.
+build: |
+  # syntax=docker/dockerfile:1
+  FROM debian:trixie-slim AS build
+  ARG TARGETARCH
+  ARG ACTIONLINT_VERSION
+  ARG PLAYWRIGHT_VERSION
+  RUN apt-get update \
+   && apt-get install -y --no-install-recommends ca-certificates curl
+  RUN set -eux; \
+      mkdir -p /out/usr/local/bin; \
+      curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_${TARGETARCH}.tar.gz" \
+        | tar -xz -C /out/usr/local/bin actionlint; \
+      /out/usr/local/bin/actionlint -version | grep -q "${ACTIONLINT_VERSION}"; \
+      chown -R 0:0 /out
+  FROM scratch
+  COPY --from=build /out /
+
+capabilities:
+  # What the install hooks fetch. Nothing at runtime: the sandbox gets the
+  # policy chosen at sbx login, as it would without this kit.
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        allow:
+          - deb.debian.org:443
+          - cli.github.com:443
+          - registry.npmjs.org:443
+          - dl.google.com:443
+          - cdn.playwright.dev:443
+
+  # Run once, inside the sandbox, when it's created. Chrome is installed
+  # here rather than baked into the overlay on purpose: the agent drives it,
+  # unsandboxed, at pages it chooses, so each new sandbox gets the current
+  # release.
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - description: Install the factory's apt packages, gh, Node and Playwright
+          user: "0"
+          command: |
+            set -eu
+            # sudo and sh -c drop DEBIAN_FRONTEND for Playwright's own apt
+            # calls; debconf's setting holds for all of them.
+            echo 'debconf debconf/frontend select Noninteractive' | debconf-set-selections
+            # sbx starts its own apt-get update at boot and doesn't wait for
+            # it, and apt's lock timeout doesn't cover the lists lock.
+            for _ in $(seq 300); do
+              pgrep -x 'apt-get|apt|dpkg' >/dev/null || break
+              sleep 1
+            done
+            # The image fetches Debian packages over http, which Balanced
+            # refuses for deb.debian.org; https it allows.
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources; do
+              [ -f "$f" ] && sed -i 's|http://deb\.debian\.org/|https://deb.debian.org/|g' "$f"
+            done
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends \
+              shellcheck jq python3 ca-certificates curl gnupg >/dev/null
+            if ! command -v gh >/dev/null; then
+              curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+                >/usr/share/keyrings/githubcli-archive-keyring.gpg
+              echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+                >/etc/apt/sources.list.d/github-cli.list
+              apt-get update -qq
+              apt-get install -y -qq gh >/dev/null
+            fi
+            if ! command -v node >/dev/null; then
+              apt-get install -y -qq --no-install-recommends nodejs npm >/dev/null
+            fi
+            if ! command -v playwright >/dev/null; then
+              npm install -g --silent 'playwright@${{ kit.args.playwrightVersion }}'
+            fi
+
+        # Google publishes Chrome for amd64 only. On arm64 (Apple silicon)
+        # use Playwright's Chromium and point the Playwright MCP server at it.
+        - description: Install Google Chrome, or Chromium's dependencies on arm64
+          user: "0"
+          command: |
+            set -eu
+            if [ "$(dpkg --print-architecture)" = amd64 ]; then
+              browser=chrome
+              curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
+                | gpg --batch --yes --dearmor -o /usr/share/keyrings/google-chrome.gpg
+              printf '%s\n' 'Types: deb' 'URIs: https://dl.google.com/linux/chrome-stable/deb/' \
+                'Suites: stable' 'Components: main' 'Architectures: amd64' \
+                'Signed-By: /usr/share/keyrings/google-chrome.gpg' \
+                >/etc/apt/sources.list.d/google-chrome.sources
+              playwright install-deps chrome >/dev/null
+              apt-get install -y -qq --no-install-recommends google-chrome-stable >/dev/null
+            else
+              browser=chromium
+              playwright install-deps chromium >/dev/null
+            fi
+            # sbx sources this file for every process in the sandbox.
+            grep -qs PLAYWRIGHT_MCP_BROWSER /etc/sandbox-persistent.sh \
+              || echo "export PLAYWRIGHT_MCP_BROWSER=$browser" >>/etc/sandbox-persistent.sh
+
+        # Playwright keeps its downloads under the user's cache, so these run
+        # as the agent, not root.
+        - description: Download Playwright's Chromium (arm64) and ffmpeg
+          user: agent
+          command: |
+            set -eu
+            export HOME=/home/agent PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.playwright.dev
+            if [ "$(dpkg --print-architecture)" != amd64 ]; then
+              playwright install chromium >/dev/null
+            fi
+            playwright install ffmpeg >/dev/null
+
+  - type: com.docker.sandbox/agent-context@1
+    optional: true
+    config: &agent-context
+      content: |
+        ## Factory tools
+
+        This sandbox is for working on the agentic software factory. It carries
+        shellcheck, actionlint, gh, jq, python3, Node and Playwright, with a
+        headless browser for the Playwright MCP server. Read `AGENTS.md` at the
+        repository root first. Run `tests/run.sh` before calling a change done.
+
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config: *agent-context

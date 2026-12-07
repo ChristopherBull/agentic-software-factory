@@ -1,0 +1,70 @@
+{
+  // Run from a VS Code window on the host, not from inside the sandbox or
+  // Dev Container: sbx runs on the host. Menu bar: Terminal > Run Task...,
+  // then pick the task by name. The sbx env tasks read sbxenv.yaml here,
+  // plus ~/.sbxenv.yaml if you have one; see DEVELOPMENT.md.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Docker Sandbox: plan",
+      "type": "process",
+      "command": "sbx",
+      "args": ["env", "plan"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Docker Sandbox: start and connect",
+      "dependsOn": ["sbx: start", "sbx: ssh host", "sbx: open VS Code"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    },
+    {
+      "label": "Docker Sandbox: Claude Code",
+      "type": "process",
+      "command": "sbx",
+      "args": ["env", "run"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Docker Sandbox: stop",
+      "type": "process",
+      "command": "sbx",
+      "args": ["stop", "agentic-software-factory"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Docker Sandbox: delete",
+      "type": "process",
+      "command": "sbx",
+      "args": ["env", "rm"],
+      "problemMatcher": []
+    },
+    {
+      // Creates the sandbox the first time, asking you to approve the plan.
+      "label": "sbx: start",
+      "type": "process",
+      "command": "sbx",
+      "args": ["env", "run", "--detach"],
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      // Idempotent: adds the agentic-software-factory.sbx host to ~/.ssh/config.
+      "label": "sbx: ssh host",
+      "type": "process",
+      "command": "sbx",
+      "args": ["setup", "ssh"],
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      // The repo is mounted at the same path inside the sandbox.
+      "label": "sbx: open VS Code",
+      "type": "process",
+      "command": "code",
+      "args": ["--remote", "ssh-remote+agentic-software-factory.sbx", "${workspaceFolder}"],
+      "problemMatcher": [],
+      "hide": true
+    }
+  ]
+}
