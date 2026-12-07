@@ -180,12 +180,19 @@ test_config_set_validates() {
   refused fj config set routing '["reviewer-nope"]'
 }
 
-test_refuses_outside_a_container() {
+test_refuses_outside_a_sandbox() {
   adopt
-  refused env FACTORY_IN_CONTAINER=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do a thing"
-  FACTORY_IN_CONTAINER=0 FACTORY_ALLOW_HOST=1 "$FJ" new "do a thing" >/dev/null
+  refused env FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do a thing"
+  FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=1 "$FJ" new "do a thing" >/dev/null
   fj config set allow_host true >/dev/null
-  FACTORY_IN_CONTAINER=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do another thing" >/dev/null
+  FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do another thing" >/dev/null
+}
+
+test_detects_a_docker_sandbox() {
+  adopt
+  # On a host (as in CI) this is the only marker; in a container it's one of several.
+  env -u SANDBOX_VM_ID -u REMOTE_CONTAINERS -u CODESPACES SANDBOX_ID=x FACTORY_ALLOW_HOST=0 "$FJ" new "do a thing" >/dev/null
+  env -u SANDBOX_ID -u REMOTE_CONTAINERS -u CODESPACES SANDBOX_VM_ID=x FACTORY_ALLOW_HOST=0 "$FJ" new "do another thing" >/dev/null
 }
 
 test_new_opens_one_issue_and_claims_it() {

@@ -6,8 +6,8 @@ works on.
 
 ## What the environment needs
 
-Run the factory inside a Dev Container. The guard script refuses to run jobs
-on the host unless you opt out.
+Run the factory inside a sandbox: a Docker Sandbox (sbx) or a Dev Container.
+The guard script refuses to run jobs on the host unless you opt out.
 
 | Needed | Why |
 |---|---|
