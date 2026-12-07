@@ -484,6 +484,12 @@ This never stops work:
   `FACTORY_IN_SANDBOX=0` makes it treat a sandbox as the host, so tests can
   check the refusal from inside one. Nothing makes the host count as a
   sandbox.
+- Outside a sandbox, the guard script warns at the start of every run, in
+  `factory-job status` and on the board, whether jobs are refused or allowed.
+  The warning says how to opt out, or how to turn `allow_host` off again. On
+  the board, **Copy** copies that command and **Dismiss** hides the warning
+  in that tab until the state changes. Neither touches the check: the board
+  is a static page and never writes config.
 - The check stops the factory running on the host by accident. It isn't a
   security boundary: the markers are environment variables and files that
   anything on the host could set.
@@ -520,7 +526,7 @@ A lightweight kanban board, one card per job:
   PR links, the agent and its tier, round count, time in stage, and the
   reports.
 - **Header.** Running or paused, active jobs against the limit (e.g. 2 / 3),
-  and any warnings (audit due, jobs parked).
+  and any warnings (audit due, jobs parked, not in a sandbox).
 - **Updated live.** The board is one static page in `.git/factory/board/`,
   with no build step. The guard script rewrites its data file on every
   transition, and the page picks up the change within a few seconds.

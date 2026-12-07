@@ -187,11 +187,37 @@ in_sandbox() {
     [[ -n ${REMOTE_CONTAINERS:-} || -n ${CODESPACES:-} || -f /.dockerenv || -f /run/.containerenv ]]
 }
 
-require_sandbox() {
+host_state() { # nothing in a sandbox; else allowed-env, allowed-config or refused
   in_sandbox && return 0
-  [[ ${FACTORY_ALLOW_HOST:-} == 1 ]] && return 0
-  [[ $(cfg allow_host false) == true ]] && return 0
-  refuse "unattended runs need a sandbox (a Docker Sandbox or a Dev Container). To run on this host anyway, set FACTORY_ALLOW_HOST=1 or: factory-job config set allow_host true"
+  if [[ ${FACTORY_ALLOW_HOST:-} == 1 ]]; then echo allowed-env
+  elif [[ $(cfg allow_host false) == true ]]; then echo allowed-config
+  else echo refused; fi
+}
+
+require_sandbox() {
+  [[ $(host_state) != refused ]] ||
+    refuse "unattended runs need a sandbox (a Docker Sandbox or a Dev Container). To run on this host anyway, set FACTORY_ALLOW_HOST=1 or: factory-job config set allow_host true"
+}
+
+host_warning() { # host_warning [--json]: the warning when not in a sandbox, if any
+  local text cmd="" fj
+  fj="$(printf '%q' "$PLUGIN_ROOT/bin/factory-job")"
+  case $(host_state) in
+    "") [[ ${1:-} == --json ]] && echo null; return 0 ;;
+    refused)
+      text="Not running in a sandbox, so jobs are refused. Use a Docker Sandbox or a Dev Container, or opt out: FACTORY_ALLOW_HOST=1 for one command, or for this repo:"
+      cmd="$fj config set allow_host true" ;;
+    allowed-env)
+      text="Not running in a sandbox: FACTORY_ALLOW_HOST=1 lets jobs run on this host, with your files and credentials in reach. Consider a Docker Sandbox or a Dev Container." ;;
+    allowed-config)
+      text="Not running in a sandbox: allow_host lets jobs run on this host, with your files and credentials in reach. Consider a Docker Sandbox or a Dev Container. To stop host runs:"
+      cmd="$fj config set allow_host false" ;;
+  esac
+  if [[ ${1:-} == --json ]]; then
+    jq -n --arg s "$(host_state)" --arg t "$text" --arg c "$cmd" '{state: $s, text: $t, command: (if $c == "" then null else $c end)}'
+  else
+    echo "WARNING: $text${cmd:+ $cmd}"
+  fi
 }
 
 require_running() {
@@ -1031,6 +1057,7 @@ run_start() { # run-start [--models FILE]: start of a run; no live agents surviv
   fi
   write_json "$FACTORY_DIR/warnings.json" "$warnings"
   jq -r '.[] | "WARNING: " + .' <<<"$warnings"
+  host_warning
   write_board
   echo "READY"
 }
@@ -1148,7 +1175,8 @@ write_board() { # rewrite board/data.js; never fails the caller
       --argjson paused "$([[ -e $FACTORY_DIR/PAUSED ]] && echo true || echo false)" \
       --argjson warnings "$(cat "$FACTORY_DIR/warnings.json" 2>/dev/null || echo '[]')" \
       --arg hint "$(install_hint)" --arg merge "$(cfg merge_mode repo)" \
-      '{repo: $repo, generated_at: $now, paused: $paused, active: $active, limit: $limit,
+      --argjson sandbox "$(host_warning --json)" \
+      '{repo: $repo, generated_at: $now, paused: $paused, active: $active, limit: $limit, sandbox: $sandbox,
         merge_mode: $merge, warnings: ($warnings + ([$jobs[] | select(.parked != null)] | if length == 0 then [] elif length == 1 then ["1 job is parked and will resume by itself"] else [(length | tostring) + " jobs are parked and will resume by themselves"] end)),
         install_hint: $hint, jobs: $jobs}')"
     local tmp
@@ -1226,7 +1254,7 @@ status() { # status [--json]
     jq -r '"  \(.id)\t\(.stage)\(if .parked then " (parked: " + .parked.reason + ")" else "" end)\tround \(.round)\(if .pr_url then "\t" + .pr_url else "" end)"' "$f"
   done
   [[ -s $FACTORY_DIR/warnings.json ]] && jq -r '.[] | "WARNING: " + .' "$FACTORY_DIR/warnings.json"
-  true
+  host_warning
 }
 
 # ------------------------------------------------------------------ main ----
