@@ -36,9 +36,6 @@ env:
   PLAYWRIGHT_MCP_SANDBOX: "false"
   # Playwright's default mirrors redirect to a host Balanced doesn't allow.
   PLAYWRIGHT_DOWNLOAD_HOST: https://cdn.playwright.dev
-  # The guard script only recognises containers; this microVM is a stronger
-  # boundary, so allow unattended runs in it.
-  FACTORY_ALLOW_HOST: "1"
 
 # The factory's board server. Creation fails if the host port is taken.
 ports:

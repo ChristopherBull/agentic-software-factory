@@ -177,18 +177,21 @@ lock() {
   die "another factory-job is busy; try again"
 }
 
-in_container() {
+in_sandbox() {
   # Only ever forces host detection, so tests can exercise the host refusal
-  # from inside a container; it can't loosen the sandbox check.
-  [[ ${FACTORY_IN_CONTAINER:-} == 0 ]] && return 1
-  [[ -n ${REMOTE_CONTAINERS:-} || -n ${CODESPACES:-} || -f /.dockerenv || -f /run/.containerenv ]]
+  # from inside a sandbox; it can't loosen the check.
+  [[ ${FACTORY_IN_SANDBOX:-} == 0 ]] && return 1
+  # Docker Sandboxes set SANDBOX_ID (older releases SANDBOX_VM_ID) and have no
+  # /.dockerenv. The rest are Dev Containers, Codespaces, Docker and Podman.
+  [[ -n ${SANDBOX_ID:-} || -n ${SANDBOX_VM_ID:-} ]] ||
+    [[ -n ${REMOTE_CONTAINERS:-} || -n ${CODESPACES:-} || -f /.dockerenv || -f /run/.containerenv ]]
 }
 
 require_sandbox() {
-  in_container && return 0
+  in_sandbox && return 0
   [[ ${FACTORY_ALLOW_HOST:-} == 1 ]] && return 0
   [[ $(cfg allow_host false) == true ]] && return 0
-  refuse "unattended runs need a Dev Container. To run on this host anyway, set FACTORY_ALLOW_HOST=1 or: factory-job config set allow_host true"
+  refuse "unattended runs need a sandbox (a Docker Sandbox or a Dev Container). To run on this host anyway, set FACTORY_ALLOW_HOST=1 or: factory-job config set allow_host true"
 }
 
 require_running() {
@@ -1110,7 +1113,7 @@ column_of() {
   esac
 }
 
-install_hint() { # how to get a board server in this container
+install_hint() { # how to get a board server here
   if command -v apt-get >/dev/null; then echo "sudo apt-get update && sudo apt-get install -y python3"
   elif command -v apk >/dev/null; then echo "sudo apk add python3"
   elif command -v dnf >/dev/null; then echo "sudo dnf install -y python3"

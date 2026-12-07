@@ -300,7 +300,7 @@ defaults.
 | `audit_days` | Days before an audit counts as stale. | 30 |
 | `statusline` | Show the factory's statusline segment: `on` or `off`. | `off` |
 | `board_port` | First port the board's server tries. | 4173 |
-| `allow_host` | Allow unattended runs outside a Dev Container. | `false` |
+| `allow_host` | Allow unattended runs outside a sandbox. | `false` |
 | `audit.models_seen`, `audit.last_run` | Written by `audit apply` or `audit record`, never set by hand. | — |
 
 `factory-job config set` refuses unknown keys and invalid values. For the
@@ -475,13 +475,22 @@ This never stops work:
 
 ## Sandbox
 
-- Unattended runs must happen inside a Dev Container. The guard script
-  detects one from `REMOTE_CONTAINERS`, `CODESPACES`, `/.dockerenv` or
-  `/run/.containerenv`. On the host it refuses to run jobs unless the operator
-  opts out explicitly, for one command (`FACTORY_ALLOW_HOST=1`) or for the
-  repo (`allow_host`). `FACTORY_IN_CONTAINER=0` makes it treat a container
-  as the host, so tests can check the refusal from inside one. Nothing makes
-  the host count as a container.
+- Unattended runs must happen inside a sandbox: a Docker Sandbox (sbx) or a
+  Dev Container. The guard script detects a Docker Sandbox from `SANDBOX_ID`
+  or `SANDBOX_VM_ID`, and a container from `REMOTE_CONTAINERS`, `CODESPACES`,
+  `/.dockerenv` or `/run/.containerenv`. On the host it refuses to run jobs
+  unless the operator opts out explicitly, for one command
+  (`FACTORY_ALLOW_HOST=1`) or for the repo (`allow_host`).
+  `FACTORY_IN_SANDBOX=0` makes it treat a sandbox as the host, so tests can
+  check the refusal from inside one. Nothing makes the host count as a
+  sandbox.
+- The check stops the factory running on the host by accident. It isn't a
+  security boundary: the markers are environment variables and files that
+  anything on the host could set.
+- `allow_host` lives in `.git/factory/`, which a sandbox that mounts the repo
+  shares with the host. Setting it inside a sandbox the guard doesn't detect
+  allows host runs of that repo too, so prefer `FACTORY_ALLOW_HOST=1` in the
+  sandbox's own environment.
 - The GitHub token is the least privilege that works: the target repo only,
   with contents, issues and pull requests access. It comes from the
   environment, never from a file.
@@ -516,12 +525,13 @@ A lightweight kanban board, one card per job:
   with no build step. The guard script rewrites its data file on every
   transition, and the page picks up the change within a few seconds.
 - **Works however the repo is mounted.** The operator may work in a local
-  clone, a Dev Container bind-mounted from the host, a container cloned into
-  a volume, Codespaces or a remote host. The board must work in all of them:
+  clone, a Docker Sandbox or Dev Container mounting it from the host, a
+  container cloned into a volume, Codespaces or a remote host. The board must work in all of them:
   - **Served on `localhost` (preferred).** `/factory board` starts a small
     static server for `.git/factory/board/` if one isn't already running,
     bound to `localhost` only, and prints its URL. VS Code forwards the port
-    from containers and Codespaces automatically.
+    from containers and Codespaces automatically; a Docker Sandbox publishes
+    it to the host (`ports` in `sbxenv.yaml`, or `sbx port publish`).
   - **Detected, not required.** The server is the first one available of
     `python3` (standard library only), `node` (inline, no packages) and
     `busybox httpd`. The factory installs nothing.
