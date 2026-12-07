@@ -143,10 +143,12 @@ test_adopt_refuses_without_a_github_remote() {
 }
 
 test_dogfooding_protects_the_guard_and_sandbox() {
-  mkdir -p bin .claude-plugin .devcontainer
+  mkdir -p bin .claude-plugin .devcontainer .sbx
   printf '#!/usr/bin/env bash\n' >bin/factory-job && chmod +x bin/factory-job
   printf '{"name": "factory"}\n' >.claude-plugin/plugin.json
   printf '{}\n' >.devcontainer/devcontainer.json
+  printf 'schemaVersion: "1"\n' >sbxenv.yaml
+  printf 'kind: mixin\n' >.sbx/kit.yaml
   git add -A && git commit -qm "chore: look like the factory" && git push -q
   adopt
   local p
@@ -154,6 +156,8 @@ test_dogfooding_protects_the_guard_and_sandbox() {
   contains "$p" '"bin/factory-job"'
   contains "$p" '".claude-plugin/*"'
   contains "$p" '".devcontainer/*"'
+  contains "$p" '"sbxenv.yaml"'
+  contains "$p" '".sbx/*"'
 }
 
 test_plan_limits() {

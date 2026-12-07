@@ -823,7 +823,10 @@ detect_protected() {
   done
   [[ -d $d/tests ]] && [[ -x $d/tests/run.sh ]] && out="$(jq '. + ["tests/run.sh"]' <<<"$out")"
   # The sandbox's own config shouldn't change without a person seeing it.
+  # A Docker Sandbox's env file and kits also say what runs on the host.
   [[ -d $d/.devcontainer ]] && out="$(jq '. + [".devcontainer/*"]' <<<"$out")"
+  [[ -f $d/sbxenv.yaml ]] && out="$(jq '. + ["sbxenv.yaml"]' <<<"$out")"
+  [[ -d $d/.sbx ]] && out="$(jq '. + [".sbx/*"]' <<<"$out")"
   # When the factory works on itself, protect the guard script that enforces
   # every rule, and the plugin manifests.
   if [[ -x $d/bin/factory-job ]] && jq -e '.name == "factory"' "$d/.claude-plugin/plugin.json" >/dev/null 2>&1; then
