@@ -14,7 +14,10 @@ PASS=0 FAIL=0 FAILED=()
 
 setup() {
   T="$(mktemp -d)"
-  export FAKE_GH="$T/gh" HOME="$T/home" FACTORY_ALLOW_HOST=1
+  # Every test runs as if in a Docker Sandbox, so a host (such as CI) behaves
+  # like a sandbox. Tests of the host check override it.
+  export FAKE_GH="$T/gh" HOME="$T/home" SANDBOX_ID=factory-tests
+  unset FACTORY_ALLOW_HOST FACTORY_IN_SANDBOX
   export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
   export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
   export PATH="$ROOT/tests/fake-gh:$PATH"
@@ -186,6 +189,30 @@ test_refuses_outside_a_sandbox() {
   FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=1 "$FJ" new "do a thing" >/dev/null
   fj config set allow_host true >/dev/null
   FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=0 "$FJ" new "do another thing" >/dev/null
+}
+
+test_warns_when_not_in_a_sandbox() {
+  adopt
+  # board_data [VAR=value ...]: rewrite the board's data in that environment, then print it
+  board_data() { env "$@" "$FJ" board >/dev/null && sed -e 's/^window.FACTORY_BOARD = //' -e 's/;$//' .git/factory/board/data.js; }
+  # In a sandbox: no warning anywhere.
+  eq "$(fj status | grep -c 'Not running in a sandbox')" 0
+  eq "$(board_data | jq -c .sandbox)" null
+  # On the host, refused: the warning offers the opt-out command.
+  contains "$(FACTORY_IN_SANDBOX=0 fj status)" "so jobs are refused"
+  eq "$(board_data FACTORY_IN_SANDBOX=0 | jq -r .sandbox.state)" refused
+  contains "$(board_data FACTORY_IN_SANDBOX=0 | jq -r .sandbox.command)" "config set allow_host true"
+  # Allowed for one command: no command to copy.
+  contains "$(FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=1 fj run-start)" "FACTORY_ALLOW_HOST=1 lets jobs run on this host"
+  eq "$(board_data FACTORY_IN_SANDBOX=0 FACTORY_ALLOW_HOST=1 | jq -c '[.sandbox.state, .sandbox.command]')" '["allowed-env",null]'
+  # Allowed for the repo: the command turns it off again.
+  fj config set allow_host true >/dev/null
+  contains "$(FACTORY_IN_SANDBOX=0 fj status)" "config set allow_host false"
+  eq "$(board_data FACTORY_IN_SANDBOX=0 | jq -r .sandbox.state)" allowed-config
+  # Recording an audit clears the audit's warnings, not this one.
+  printf '<!-- factory job=audit agent=auditor round=1 -->\nVERDICT: CURRENT\nMODELS-SEEN: m\n' >.git/factory/audit.md
+  FACTORY_IN_SANDBOX=0 fj audit record >/dev/null
+  contains "$(FACTORY_IN_SANDBOX=0 fj status)" "Not running in a sandbox"
 }
 
 test_detects_a_docker_sandbox() {

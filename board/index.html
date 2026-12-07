@@ -54,7 +54,8 @@ header.bar {
 }
 .note p { margin: 0; max-width: 78ch; }
 .note code { font-family: var(--mono); font-size: 13px; background: var(--card); padding: 1px 5px; border-radius: 3px; user-select: all; }
-.note button { margin-left: auto; background: none; border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
+.note .actions { margin-left: auto; display: flex; gap: 6px; flex: none; }
+.note button { background: none; border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
 .note.error { background: var(--red-soft); }
 
 main.board {
@@ -237,29 +238,55 @@ function cardPills(job) {
   return wrap;
 }
 
+function copy(text, button, code) {
+  const done = ok => {
+    button.textContent = ok ? "Copied" : "Select and copy";
+    if (!ok) getSelection().selectAllChildren(code);
+    setTimeout(() => { button.textContent = "Copy"; }, 2000);
+  };
+  // The clipboard API needs a secure context: 127.0.0.1 is one, file:// may not be.
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+  else done(false);
+}
+
 function renderNotes() {
   const notes = document.getElementById("notes");
   const list = [];
+  // Dismissing only hides the note in this tab, per state; the guard's check is unchanged.
+  const sb = data && data.sandbox;
+  if (sb && store(true, "factory-sandbox-note") !== sb.state) {
+    list.push({ text: sb.text, code: sb.command, copy: !!sb.command, dismiss: "factory-sandbox-note", value: sb.state });
+  }
   for (const w of (data && data.warnings) || []) list.push({ text: w });
   if (FROM_DISK && store(true, "factory-disk-note") !== "dismissed") {
     list.push({
       disk: true,
       text: "Opened from disk, without a server. Updates still arrive, but may be less smooth, and this only works where your browser can see these files. To serve it, install a server:",
       code: (data && data.install_hint) || "Install python3 (or node, or busybox)",
-      after: "then run /factory board and open the URL it prints."
+      after: "then run /factory board and open the URL it prints.",
+      dismiss: "factory-disk-note", value: "dismissed"
     });
   }
   notes.replaceChildren(...list.map(n => {
     const box = el("div", "note" + (n.error ? " error" : ""));
     const p = el("p", null, n.text);
-    if (n.code) { p.append(" ", el("code", null, n.code), " " + n.after); }
+    const code = n.code ? el("code", null, n.code) : null;
+    if (code) { p.append(" ", code); if (n.after) p.append(" " + n.after); }
     box.append(p);
-    if (n.disk) {
+    const actions = el("span", "actions");
+    if (n.copy) {
+      const b = el("button", null, "Copy");
+      b.type = "button";
+      b.addEventListener("click", () => copy(n.code, b, code));
+      actions.append(b);
+    }
+    if (n.dismiss) {
       const b = el("button", null, "Dismiss");
       b.type = "button";
-      b.addEventListener("click", () => { store(false, "factory-disk-note", "dismissed"); renderNotes(); });
-      box.append(b);
+      b.addEventListener("click", () => { store(false, n.dismiss, n.value); renderNotes(); });
+      actions.append(b);
     }
+    if (actions.childElementCount) box.append(actions);
     return box;
   }));
 }
