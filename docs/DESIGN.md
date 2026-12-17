@@ -535,9 +535,11 @@ A lightweight kanban board, one card per job:
   container cloned into a volume, Codespaces or a remote host. The board must work in all of them:
   - **Served on `localhost` (preferred).** `/factory board` starts a small
     static server for `.git/factory/board/` if one isn't already running,
-    bound to `localhost` only, and prints its URL. VS Code forwards the port
-    from containers and Codespaces automatically; a Docker Sandbox publishes
-    it to the host (`ports` in `sbxenv.yaml`, or `sbx port publish`).
+    and prints its URL. It binds to `localhost` only, except in a Docker
+    Sandbox, where it binds to all of the VM's interfaces: sbx can't publish a
+    loopback port. VS Code forwards the port from containers and Codespaces
+    automatically; a Docker Sandbox publishes it to the host (`ports` in
+    `sbxenv.yaml`, or `sbx port publish`).
   - **Detected, not required.** The server is the first one available of
     `python3` (standard library only), `node` (inline, no packages) and
     `busybox httpd`. The factory installs nothing.

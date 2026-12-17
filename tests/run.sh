@@ -797,6 +797,32 @@ test_board_serve_starts_once_and_serves_the_board() {
   kill "$pid"
 }
 
+# board_bind [VAR=value ...]: the address a new board server listens on in that environment
+board_bind() {
+  local url pid port addr="" _
+  url="$(env "$@" "$FJ" board serve | sed -n 's/^BOARD: \(http[^ ]*\).*/\1/p')"
+  pid="$(jq -r .pid .git/factory/board/server.json)"
+  port="$(jq -r .port .git/factory/board/server.json)"
+  for _ in $(seq 1 30); do curl -fs "$url" >/dev/null && break; sleep 0.1; done
+  addr="$(python3 -c 'import sys
+for l in open("/proc/net/tcp"):
+    f = l.split()
+    if f[3] == "0A" and f[1].endswith(":%04X" % int(sys.argv[1])): print(f[1][:8])' "$port")"
+  kill "$pid"
+  rm -f .git/factory/board/server.json
+  case $addr in 00000000) echo all ;; 0100007F) echo loopback ;; *) echo "unknown: $addr" ;; esac
+}
+
+test_board_listens_beyond_loopback_only_in_a_docker_sandbox() {
+  command -v python3 >/dev/null && [[ -r /proc/net/tcp ]] || return 0
+  adopt
+  fj config set board_port 47741 >/dev/null
+  eq "$(board_bind SANDBOX_ID=x)" all "Docker Sandbox"
+  eq "$(board_bind -u SANDBOX_ID SANDBOX_VM_ID=x)" all "older Docker Sandbox"
+  eq "$(board_bind -u SANDBOX_ID -u SANDBOX_VM_ID REMOTE_CONTAINERS=true)" loopback "Dev Container"
+  eq "$(board_bind -u SANDBOX_ID -u SANDBOX_VM_ID)" loopback "host"
+}
+
 test_statusline_toggle() {
   eq "$(fj statusline)" "" "nothing before adoption"
   adopt

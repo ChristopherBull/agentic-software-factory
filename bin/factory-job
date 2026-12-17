@@ -177,13 +177,17 @@ lock() {
   die "another factory-job is busy; try again"
 }
 
+in_docker_sandbox() { # SANDBOX_VM_ID is what older releases set
+  [[ -n ${SANDBOX_ID:-} || -n ${SANDBOX_VM_ID:-} ]]
+}
+
 in_sandbox() {
   # Only ever forces host detection, so tests can exercise the host refusal
   # from inside a sandbox; it can't loosen the check.
   [[ ${FACTORY_IN_SANDBOX:-} == 0 ]] && return 1
-  # Docker Sandboxes set SANDBOX_ID (older releases SANDBOX_VM_ID) and have no
-  # /.dockerenv. The rest are Dev Containers, Codespaces, Docker and Podman.
-  [[ -n ${SANDBOX_ID:-} || -n ${SANDBOX_VM_ID:-} ]] ||
+  # Docker Sandboxes have no /.dockerenv, so they're told by their variables.
+  # The rest are Dev Containers, Codespaces, Docker and Podman.
+  in_docker_sandbox ||
     [[ -n ${REMOTE_CONTAINERS:-} || -n ${CODESPACES:-} || -f /.dockerenv || -f /run/.containerenv ]]
 }
 
@@ -1199,16 +1203,20 @@ board_serve() {
   fi
   port="$(cfg board_port 4173)"
   while (echo >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done
-  local node_server='const h=require("http"),fs=require("fs"),p=require("path");const[d,port]=process.argv.slice(1);h.createServer((q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u.endsWith("/"))u+="index.html";const f=p.join(d,p.normalize(u));if(!f.startsWith(d)){s.writeHead(403);return s.end()}fs.readFile(f,(e,b)=>{if(e){s.writeHead(404);return s.end()}s.writeHead(200,{"Content-Type":f.endsWith(".html")?"text/html; charset=utf-8":"text/javascript; charset=utf-8","Cache-Control":"no-store"});s.end(b)})}).listen(+port,"127.0.0.1")'
+  # sbx publishes ports from the VM's network interface, which a loopback
+  # server doesn't listen on. Everywhere else, stay off the network.
+  local bind=127.0.0.1
+  if in_docker_sandbox; then bind=0.0.0.0; fi
+  local node_server='const h=require("http"),fs=require("fs"),p=require("path");const[d,port,bind]=process.argv.slice(1);h.createServer((q,s)=>{let u=decodeURIComponent(q.url.split("?")[0]);if(u.endsWith("/"))u+="index.html";const f=p.join(d,p.normalize(u));if(!f.startsWith(d)){s.writeHead(403);return s.end()}fs.readFile(f,(e,b)=>{if(e){s.writeHead(404);return s.end()}s.writeHead(200,{"Content-Type":f.endsWith(".html")?"text/html; charset=utf-8":"text/javascript; charset=utf-8","Cache-Control":"no-store"});s.end(b)})}).listen(+port,bind)'
   if command -v python3 >/dev/null; then
     kind=python3
-    nohup python3 -m http.server "$port" --bind 127.0.0.1 --directory "$BOARD_DIR" >/dev/null 2>&1 &
+    nohup python3 -m http.server "$port" --bind "$bind" --directory "$BOARD_DIR" >/dev/null 2>&1 &
   elif command -v node >/dev/null; then
     kind=node
-    nohup node -e "$node_server" "$BOARD_DIR" "$port" >/dev/null 2>&1 &
+    nohup node -e "$node_server" "$BOARD_DIR" "$port" "$bind" >/dev/null 2>&1 &
   elif command -v busybox >/dev/null && busybox --list 2>/dev/null | grep -qx httpd; then
     kind=busybox
-    nohup busybox httpd -f -p "127.0.0.1:$port" -h "$BOARD_DIR" >/dev/null 2>&1 &
+    nohup busybox httpd -f -p "$bind:$port" -h "$BOARD_DIR" >/dev/null 2>&1 &
   else
     echo "BOARD: file://$BOARD_DIR/index.html"
     echo "NOTE: no python3, node or busybox found, so the board opens from disk (this only works where your browser can see this path). For a localhost URL: $(install_hint), then run /factory board again."
