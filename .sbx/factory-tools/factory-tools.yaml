@@ -27,9 +27,9 @@ provides:
   - "actionlint@${{ kit.args.actionlintVersion }}"
   - "playwright@${{ kit.args.playwrightVersion }}"
 
-# Static binaries go in the overlay, built on the host and cached. Anything
-# that needs dpkg goes in the install hooks below instead: an overlay can't
-# carry a package database.
+# Static binaries and Node go in the overlay, built on the host and cached.
+# Anything that needs dpkg goes in the install hooks below instead: an
+# overlay can't carry a package database.
 build: |
   # syntax=docker/dockerfile:1
   FROM debian:trixie-slim AS build
@@ -44,6 +44,13 @@ build: |
         | tar -xz -C /out/usr/local/bin actionlint; \
       /out/usr/local/bin/actionlint -version | grep -q "${ACTIONLINT_VERSION}"; \
       chown -R 0:0 /out
+  # Node.js LTS, from its official image on the same Debian release. Debian's
+  # own nodejs is older, and past its end of life. cp -a keeps npm and npx
+  # as links: COPY would follow them.
+  COPY --from=node:lts-trixie-slim /usr/local/bin /node/bin
+  COPY --from=node:lts-trixie-slim /usr/local/lib/node_modules/npm /out/usr/local/lib/node_modules/npm
+  RUN cp -a /node/bin/node /node/bin/npm /node/bin/npx /out/usr/local/bin/ \
+   && chown -R 0:0 /out
   FROM scratch
   COPY --from=build /out /
 
@@ -87,7 +94,7 @@ capabilities:
             done
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends \
-              shellcheck jq python3 ca-certificates curl gnupg >/dev/null
+              shellcheck jq python3 ca-certificates curl gnupg libatomic1 >/dev/null
             if ! command -v gh >/dev/null; then
               curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
                 >/usr/share/keyrings/githubcli-archive-keyring.gpg
@@ -96,11 +103,10 @@ capabilities:
               apt-get update -qq
               apt-get install -y -qq gh >/dev/null
             fi
-            if ! command -v node >/dev/null; then
-              apt-get install -y -qq --no-install-recommends nodejs npm >/dev/null
-            fi
             if ! command -v playwright >/dev/null; then
-              npm install -g --silent 'playwright@${{ kit.args.playwrightVersion }}'
+              # Hooks run with HOME=/home/agent even as root, which would leave
+              # the agent's npm cache owned by root and break its npx.
+              HOME=/root npm install -g --silent 'playwright@${{ kit.args.playwrightVersion }}'
             fi
 
         # Google publishes Chrome for amd64 only. On arm64 (Apple silicon)
